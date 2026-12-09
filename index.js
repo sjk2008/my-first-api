@@ -38,7 +38,9 @@ app.get("/api/users", (req, res) => {
         success: true,
         users: [
             { id: 1, name: "Suraj" },
-            { id: 2, name: "Rahul" }
+            { id: 2, name: "Rahul" },
+            { id: 3, name: "Ramesh" },
+            { id: 4, name: "Suresh" }
         ]
     });
 });
