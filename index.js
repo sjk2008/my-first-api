@@ -1,20 +1,38 @@
 
+require("dotenv").config();
+
 const express = require("express");
+const jwt = require("jsonwebtoken");
 
 const app = express();
-const PORT = 3000;
+const PORT = process.env.PORT || 3000;
+
+// Validate environment variables
+if (
+    !process.env.JWT_SECRET ||
+    !process.env.API_USERNAME ||
+    !process.env.API_PASSWORD
+) {
+    throw new Error("Missing authentication environment variables");
+}
 
 app.use(express.json());
 
-// Home API
+// ----------------------------------
+// HOME API
+// ----------------------------------
+
 app.get("/", (req, res) => {
     res.json({
-        message: "Welcome to jaipal page. the sexy guy is here.",
+        message: "Welcome to My First API Page List..",
         status: "Running"
     });
 });
 
-// Test API
+// ----------------------------------
+// TEST API
+// ----------------------------------
+
 app.get("/api/test", (req, res) => {
     res.json({
         success: true,
@@ -22,7 +40,10 @@ app.get("/api/test", (req, res) => {
     });
 });
 
-// Health Check API
+// ----------------------------------
+// HEALTH CHECK API
+// ----------------------------------
+
 app.get("/api/health", (req, res) => {
     res.status(200).json({
         success: true,
@@ -30,19 +51,113 @@ app.get("/api/health", (req, res) => {
         timestamp: new Date().toISOString()
     });
 });
-let users = [];
 
-//get users list
-app.get("/api/users", (req, res) => {
-    res.json({
+// ----------------------------------
+// JWT LOGIN API
+// ----------------------------------
+
+app.post("/api/login", (req, res) => {
+
+    const { username, password } = req.body;
+
+    if (
+        username !== process.env.API_USERNAME ||
+        password !== process.env.API_PASSWORD
+    ) {
+        return res.status(401).json({
+            success: false,
+            message: "Invalid username or password"
+        });
+    }
+
+    const token = jwt.sign(
+        {
+            username: username
+        },
+        process.env.JWT_SECRET,
+        {
+            expiresIn: "1h",
+            algorithm: "HS256"
+        }
+    );
+
+    res.status(200).json({
         success: true,
-        users: users
+        message: "Login successful",
+        token: token,
+        expiresIn: "1 hour"
     });
 });
 
+// ----------------------------------
+// JWT AUTHENTICATION MIDDLEWARE
+// ----------------------------------
 
-//post users list
-app.post("/api/users", (req, res) => {
+function authenticateToken(req, res, next) {
+
+    const authHeader = req.headers.authorization;
+
+    const token = authHeader?.startsWith("Bearer ")
+        ? authHeader.split(" ")[1]
+        : null;
+
+    if (!token) {
+        return res.status(401).json({
+            success: false,
+            message: "Access token required. Please login."
+        });
+    }
+
+    try {
+
+        const decoded = jwt.verify(
+            token,
+            process.env.JWT_SECRET,
+            {
+                algorithms: ["HS256"]
+            }
+        );
+
+        req.user = decoded;
+
+        next();
+
+    } catch (error) {
+
+        return res.status(403).json({
+            success: false,
+            message: "Invalid or expired token."
+        });
+    }
+}
+
+// ----------------------------------
+// USERS ARRAY
+// ----------------------------------
+
+let users = [];
+
+// ----------------------------------
+// GET USERS LIST (PROTECTED)
+// ----------------------------------
+
+app.get("/api/users", authenticateToken, (req, res) => {
+
+    res.json({
+        success: true,
+        message: "Users retrieved successfully",
+        requestedBy: req.user.username,
+        users: users
+    });
+
+});
+
+// ----------------------------------
+// POST USERS (PROTECTED)
+// ----------------------------------
+
+app.post("/api/users", authenticateToken, (req, res) => {
+
     const { name, email } = req.body;
 
     if (!name || !email) {
@@ -67,44 +182,14 @@ app.post("/api/users", (req, res) => {
         message: "User saved successfully",
         user: newUser
     });
+
 });
 
-// // GET API
-// app.get("/api/users", (req, res) => {
-//     res.json({
-//         success: true,
-//         users: [
-//             { id: 1, name: "Suraj", email: "suraj@example.com" },
-//             { id: 2, name: "Rahul", email: "rahul@example.com" },
-//             { id: 3, name: "Ramesh", email: "ramesh@example.com" },
-//             { id: 4, name: "Suresh", email: "suresh@example.com" }
-//         ]
-//     });
-// });
+// ----------------------------------
+// VISITOR API (PROTECTED)
+// ----------------------------------
 
-
-// // POST API
-// app.post("/api/users", (req, res) => {
-//     const { name, email } = req.body;
-
-//     if (!name || !email) {
-//         return res.status(400).json({
-//             success: false,
-//             message: "Name and email are required"
-//         });
-//     }
-
-//     res.status(201).json({
-//         success: true,
-//         message: "User received successfully",
-//         user: { name, email }
-//     });
-//     console.log("Received User:", req.body);
-// });
-
-
-//api visitors
-app.get("/api/visitor", (req, res) => {
+app.get("/api/visitor", authenticateToken, (req, res) => {
 
     const visitor = {
         ip: req.ip,
@@ -118,10 +203,13 @@ app.get("/api/visitor", (req, res) => {
         success: true,
         visitor
     });
+
 });
 
+// ----------------------------------
+// SERVER START
+// ----------------------------------
 
-// Start server
-app.listen(PORT, () => {
-    console.log(`Server running at http://localhost:${PORT}`);
+app.listen(PORT, "0.0.0.0", () => {
+    console.log(`Server running on port ${PORT}`);
 });
